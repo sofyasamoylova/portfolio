@@ -66,6 +66,8 @@ jobs:
             assert.match(await page.locator('h2#projects-title').innerText(),/Projects/i);
             await page.locator('a[href="/about"]').first().click();
             await page.locator('.about-page').waitFor();
+            await page.waitForFunction(()=>document.querySelector('.about-page')?.innerText.includes('Independent practice'), {timeout:15000});
+            assert.equal(await page.evaluate(()=>localStorage.getItem('portfolio-language')),'en');
             assert.match(await page.locator('.about-page').innerText(),/Independent practice/);
             assert.ok(!(await page.locator('.about-page').innerText()).includes('May 2025'));
             assert.equal(await page.locator('a[href="mailto:tsofya8@gmail.com"]').count()>=1,true);
@@ -75,7 +77,7 @@ jobs:
               await page.goto(origin+'/project/'+slug+'/',{waitUntil:'networkidle'});
               await page.locator('.project-page').waitFor();
               assert.equal(await page.locator('h1').count(),1);
-              await page.waitForFunction(()=>document.documentElement.lang==='en');
+              await page.waitForFunction(()=>document.documentElement.lang==='en' && !/[А-Яа-яЁё]/.test(document.querySelector('h1')?.innerText||''));
               assert.ok((await page.locator('h1').innerText()).length>0);
               await checkImages();
               if(slug==='academy-trainers') {
@@ -97,7 +99,7 @@ jobs:
             await page.goto(origin+'/project/rosseti-events/',{waitUntil:'networkidle'});
             await page.locator('.next-project').click();
             await page.waitForURL(/geospatial-awareness/);
-            assert.match(await page.locator('h1').innerText(),/Geospatial/i);
+            await page.waitForFunction(()=>/Geospatial/i.test(document.querySelector('h1')?.innerText||''));
             await page.goto(origin+'/#/project/rosseti-events',{waitUntil:'networkidle'});
             await page.waitForURL(/\/project\/rosseti-events\/?$/);
             await page.locator('.project-page').waitFor();
@@ -111,3 +113,10 @@ jobs:
             await browser.close();
           })().catch(e=>{console.error(e);process.exit(1)});
           JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: portfolio-browser-screenshots
+          path: qa-*.png
+          if-no-files-found: warn
+          retention-days: 7
