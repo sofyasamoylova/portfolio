@@ -1,4 +1,4 @@
-name: Live portfolio verification
+name: Live final portfolio verification
 on:
   push:
     branches:
@@ -8,13 +8,53 @@ permissions:
 jobs:
   verify-live:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 5
     steps:
-      - name: Verify published About page and cache variants
+      - name: Fetch current published content
         run: |
-          for u in 'https://sofyasamoylova.ru/about/' 'https://sofyasamoylova.ru/about/?v=aa582213' 'https://sofyasamoylova.ru/' 'https://www.sofyasamoylova.ru/about/' 'https://sofyasamoylova.github.io/portfolio/about/'; do
-            echo "URL $u"
-            curl -L -sS --max-time 20 -D /tmp/headers -o /tmp/page -w 'HTTP %{http_code} final %{url_effective}\n' "$u" || continue
-            grep -iE '^(server:|age:|cache-control:|etag:|last-modified:|x-cache:|location:)' /tmp/headers || true
-            python -c 'from pathlib import Path; s=Path("/tmp/page").read_text(errors="replace"); print("UPDATED_ABOUT", "Независимая практика" in s, "NEW_SCRIPT", "index-MPk0TPJT-content20261130.js" in s, "GMAIL", "tsofya8@gmail.com" in s, "OLD_EMAIL", "tsofya@yandex.ru" in s)'
-          done
+          curl -fsSL --max-time 25 'https://sofyasamoylova.ru/about/?v=ed7f9dc4' -o /tmp/about
+          curl -fsSL --max-time 25 'https://sofyasamoylova.ru/assets/portfolio-content-20261130.js?v=ed7f9dc4' -o /tmp/data
+          curl -fsSL --max-time 25 'https://sofyasamoylova.ru/?v=ed7f9dc4' -o /tmp/home
+          python - <<'PY'
+          from pathlib import Path
+          a=Path('/tmp/about').read_text()
+          d=Path('/tmp/data').read_text()
+          h=Path('/tmp/home').read_text()
+          for label,test in [('Latest About HTML', 'Ценю ясность, системность и внимание к деталям.' in a),('Latest Russian JS', 'Ценю ясность, системность и внимание к деталям.' in d),('Latest English JS', 'I value clarity, a structured approach and attention to detail.' in d),('Eight cards', h.count('<article class="project-card')==8),('New Rosseti case', '/project/rosseti-events' in h),('No previous process wording', 'С началом проекта появляется Google Календарь' not in a+d)]:
+              print(label, test)
+              assert test, label
+          PY
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify live browser and save screenshots
+        run: |
+          npm install --prefix "$RUNNER_TEMP/portfolio-qa" playwright
+          "$RUNNER_TEMP/portfolio-qa/node_modules/.bin/playwright" install --with-deps chromium
+          export NODE_PATH="$RUNNER_TEMP/portfolio-qa/node_modules"
+          node <<'JS'
+          const {chromium}=require('playwright');
+          const assert=require('node:assert/strict');
+          (async()=>{
+            const b=await chromium.launch();
+            const p=await b.newPage({viewport:{width:1440,height:1000}});
+            await p.goto('https://sofyasamoylova.ru/about/?v=ed7f9dc4',{waitUntil:'networkidle'});
+            await p.waitForFunction(()=>document.querySelector('.about-page')?.innerText.includes('Ценю ясность, системность и внимание к деталям.'));
+            await p.screenshot({path:'live-about-ru.png',fullPage:true});
+            await p.locator('nav button').click();
+            await p.waitForFunction(()=>document.querySelector('.about-page')?.innerText.includes('I value clarity, a structured approach and attention to detail.'));
+            await p.screenshot({path:'live-about-en.png',fullPage:true});
+            await p.goto('https://sofyasamoylova.ru/?v=ed7f9dc4',{waitUntil:'networkidle'});
+            assert.equal(await p.locator('.project-card').count(),8);
+            await p.screenshot({path:'live-home.png',fullPage:true});
+            await b.close();
+            console.log('PASS actual live site: latest RU and EN About, eight cards');
+          })().catch(e=>{console.error(e);process.exit(1)});
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-portfolio-screenshots
+          path: live-*.png
+          if-no-files-found: warn
+          retention-days: 7
