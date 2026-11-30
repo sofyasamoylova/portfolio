@@ -122,25 +122,21 @@ var DATA = {
     {
       "place": "Independent practice",
       "role": "Design Lead",
-      "years": "2026 — present",
       "text": "Project-based work for businesses and public-sector clients. I lead design in the product team of a digital platform for construction and urban management: brand identity, role-based interface design for five user types, and project pitch presentations."
     },
     {
       "place": "Rosatom State Corporation, Arctic Directorate",
       "role": "Visual Communications Lead",
-      "years": "May 2025 — May 2026",
       "text": "Art direction across all projects in the department, with a team of up to five. End-to-end exhibition design for industry events, including the NEVA exhibition in St. Petersburg and events in Murmansk. Executive and industry forum presentations, and co-branded products."
     },
     {
       "place": "Rosseti Centre",
       "role": "Lead Graphic Designer",
-      "years": "Since April 2024; currently collaborating on a periodic basis",
       "text": "Key visual and call-to-action campaigns for indoor, outdoor and BTL, brand guidelines, recommendations for spatial and event graphics, and branded merchandise, including for VIP clients."
     },
     {
       "place": "Public-sector, research and educational organizations, Moscow",
       "role": "Lead Designer",
-      "years": "2004 — 2023",
       "text": "Progressed from designer to lead designer: brand guidelines, presentation and exhibition materials, and layouts for scientific and corporate events. In parallel, more than 15 years of interior and architectural design, from concept and 3D visualization to design supervision."
     }
   ],
@@ -515,7 +511,7 @@ function project(slug){
 
 function about(){
   setMeta("About — "+DATA.name+", "+DATA.role, DATA.about);
-  var exp = DATA.experience.length ? '<div class="cols"><h2>Experience</h2><div>'+DATA.experience.map(function(e){return '<p><b>'+esc(e.place)+'</b>'+(e.role?', '+esc(e.role):'')+'<br><span style="color:var(--mute)">'+esc(e.years)+'</span>'+(e.text?'<br>'+esc(e.text):'')+'</p>'}).join('<div style="height:14px"></div>')+'</div></div>' : "";
+  var exp = DATA.experience.length ? '<div class="cols"><h2>Experience</h2><div>'+DATA.experience.map(function(e){return '<p><b>'+esc(e.place)+'</b>'+(e.role?', '+esc(e.role):'')+(e.text?'<br>'+esc(e.text):'')+'</p>'}).join('<div style="height:14px"></div>')+'</div></div>' : "";
   var proc = DATA.process ? '<div class="cols"><h2>How I work</h2><div>'+DATA.process.split("\n\n").map(function(t){return '<p>'+esc(t)+'</p>'}).join('<div style="height:14px"></div>')+'</div></div>' : "";
   var av = DATA.availability ? '<div class="cols"><h2>Availability</h2><p>'+esc(DATA.availability)+'</p></div>' : "";
   var edu = DATA.education ? '<div class="cols"><h2>Education</h2><p>'+esc(DATA.education)+'</p></div>' : "";
