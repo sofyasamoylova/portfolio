@@ -1,15 +1,22 @@
 import{r as e}from"./framework-DjPHiq1u.js";import{useLanguage as t}from"./language-D0MaV8m2-content20261130.js";import{profile}from"./portfolio-content-20261130.js";
-var n=e();function r(){const{language:l}=t(),d=profile[l],j=n.jsx,k=n.jsxs,ru=l==="ru";
-const section=(label,content)=>k("section",{className:"project-scope",children:[j("h2",{children:label}),content]});
-const paragraphs=s=>j("div",{style:{fontSize:18,lineHeight:1.45},children:s.split("\n\n").map((p,i)=>j("p",{style:{margin:i?"16px 0 0":"0"},children:p},i))});
-const list=items=>j("ul",{children:items.map(v=>j("li",{children:v},v))});
-return k("main",{className:"about-page",children:[
-j("p",{className:"eyebrow",children:ru?"Обо мне":"About"}),j("h1",{children:d.name+", "+d.role}),j("p",{className:"about-body",children:d.about}),
-section(ru?"Специализация":"Specialisation",paragraphs(d.intro)),
-section(ru?"Чем занимаюсь":"Services",list(d.services)),
-section(ru?"Опыт":"Experience",j("ul",{style:{gridTemplateColumns:"1fr"},children:d.experience.map(v=>k("li",{children:[j("strong",{children:v.place}),j("p",{style:{margin:"4px 0"},children:v.role}),j("p",{style:{margin:"8px 0 0",lineHeight:1.45},children:v.text})]},v.place))})),
-section(ru?"Как я работаю":"How I work",paragraphs(d.process)),
-section(ru?"Образование":"Education",paragraphs(d.education)),
-section(ru?"Сотрудничество":"Availability",paragraphs(d.availability)),
-k("div",{className:"about-contact",children:[j("p",{children:ru?"Портфолио и контакты":"Portfolio and contacts"}),k("div",{children:[j("a",{href:"mailto:"+d.email,children:d.email}),j("a",{href:d.telegram,target:"_blank",rel:"noreferrer",children:"Telegram ↗"}),j("a",{href:d.behance,target:"_blank",rel:"noreferrer",children:"Behance ↗"})]})]})
-]})}export{r as default};
+const aboutCSS="/* About page only: approved four-column grid and rules. Original site fonts inherited. */\n.about-page.about-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:auto auto 1fr;position:relative;margin:0 24px;padding:0;border-left:1px solid var(--line);border-right:1px solid var(--line);min-height:calc(100vh - 160px);align-items:start}\n.about-grid::before{content:\"\";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(to right,transparent 0 calc(25% - 1px),var(--line) calc(25% - 1px) 25%)}\n.about-grid>.about-cell{min-width:0;position:relative;padding:24px;margin:0;overflow-wrap:break-word}\n.about-grid>.about-portrait{grid-column:1;grid-row:1/4;align-self:start}\n.about-grid>.about-portrait img{display:block;width:100%;height:auto;aspect-ratio:1;object-fit:contain}\n.about-grid>.about-heading{grid-column:2/5;grid-row:1;padding-bottom:40px}\n.about-grid .about-heading .eyebrow{margin:0 0 16px}\n.about-grid .about-heading h1{font-size:clamp(42px,4.6vw,66px);font-weight:500;line-height:1.04;letter-spacing:-.055em;max-width:none;margin:0}\n.about-grid .about-c2{grid-column:2}.about-grid .about-c3{grid-column:3}.about-grid .about-c4{grid-column:4}\n.about-grid .about-r2{grid-row:2}.about-grid .about-r3{grid-row:3}\n.about-grid .about-cell h2{font-size:14px;font-weight:400;color:var(--muted);margin:0 0 12px;line-height:1.4}\n.about-grid .about-cell p,.about-grid .about-cell li{font-size:16px;line-height:1.45}\n.about-grid .about-cell p{margin:0 0 12px}\n.about-grid .about-cell ul{list-style:none;padding:0;margin:0}\n.about-grid .about-cell li{margin:0 0 6px}\n.about-grid .about-experience li{margin:0 0 16px}\n.about-grid .about-experience strong,.about-grid .about-experience .about-role{display:block}\n.about-grid .about-experience .about-role{color:var(--muted)}\n.about-grid .about-cell .about-education{margin-top:28px}\n.about-grid .about-links a{display:block;font-size:16px;line-height:1.45;margin:0 0 6px;overflow-wrap:anywhere}\n.about-grid .about-links a:hover{text-decoration:underline;text-underline-offset:4px}\n.about-grid+.site-footer>div{display:none}\n.about-grid+.site-footer{border:1px solid var(--line);padding:14px 24px}\n@media(max-width:900px){.about-page.about-grid{display:block;margin:0 16px;min-height:auto}.about-grid::before{display:none}.about-grid>.about-cell{padding:24px;border-top:1px solid var(--line)}.about-grid>.about-portrait{border-top:0;max-width:380px}.about-grid>.about-heading{padding-bottom:24px}.about-grid .about-heading h1{font-size:clamp(32px,8vw,54px)}.about-grid+.site-footer{margin:0 16px}}";
+const portrait="/img/portrait.webp";
+function renderAbout(d,ru,j,k,css,photoPath){
+ const section=(cl,children)=>k("section",{className:"about-cell "+cl,children});
+ const heading=label=>j("h2",{children:label});
+ const para=text=>j("p",{children:text});
+ const paras=text=>text.split("\n\n").map((p,i)=>j("p",{children:p},i));
+ const list=items=>j("ul",{children:items.map(v=>j("li",{children:v},v))});
+ return k("main",{className:"about-page about-grid",children:[
+ j("style",{children:css}),
+ j("figure",{className:"about-cell about-portrait",children:j("img",{src:photoPath,alt:ru?"Портрет":"Portrait",width:500,height:500})}),
+ k("div",{className:"about-cell about-heading",children:[j("p",{className:"eyebrow",children:ru?"Обо мне":"About"}),j("h1",{children:d.name+", "+d.role})]}),
+ section("about-c2 about-r2",[heading(ru?"Специализация":"Specialisation"),para(d.about),para(d.intro)]),
+ section("about-c3 about-r2",[heading(ru?"Чем занимаюсь":"Services"),list(d.services),j("h2",{className:"about-education",children:ru?"Образование":"Education"}),para(d.education)]),
+ section("about-c4 about-r2 about-experience",[heading(ru?"Опыт":"Experience"),j("ul",{children:d.experience.map(v=>k("li",{children:[j("strong",{children:v.place}),j("span",{className:"about-role",children:v.role}),para(v.text)]},v.place))})]),
+ section("about-c2 about-r3",[heading(ru?"Как я работаю":"How I work"),...paras(d.process)]),
+ section("about-c3 about-r3",[heading(ru?"Сотрудничество":"Availability"),para(d.availability)]),
+ section("about-c4 about-r3 about-links",[heading(ru?"Портфолио и контакты":"Portfolio and contacts"),j("a",{href:"mailto:"+d.email,children:d.email}),j("a",{href:d.telegram,target:"_blank",rel:"noreferrer",children:"Telegram ↗"}),j("a",{href:d.behance,target:"_blank",rel:"noreferrer",children:"Behance ↗"})])
+ ]})
+}
+var n=e();function r(){const{language:l}=t();return renderAbout(profile[l],l==='ru',n.jsx,n.jsxs,aboutCSS,portrait)}export{r as default};
