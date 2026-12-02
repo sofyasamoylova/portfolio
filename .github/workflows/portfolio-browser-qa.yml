@@ -1,4 +1,4 @@
-name: Live final portfolio verification
+name: Live three text corrections verification
 on:
   push:
     branches:
@@ -10,24 +10,49 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Fetch current published content
+      - name: Check clean canonical URLs after publication
         run: |
-          curl -fsSL --max-time 25 'https://sofyasamoylova.ru/about/?v=ed7f9dc4' -o /tmp/about
-          curl -fsSL --max-time 25 'https://sofyasamoylova.ru/assets/portfolio-content-20261130.js?v=ed7f9dc4' -o /tmp/data
-          curl -fsSL --max-time 25 'https://sofyasamoylova.ru/?v=ed7f9dc4' -o /tmp/home
           python - <<'PY'
-          from pathlib import Path
-          a=Path('/tmp/about').read_text()
-          d=Path('/tmp/data').read_text()
-          h=Path('/tmp/home').read_text()
-          for label,test in [('Latest About HTML', 'Ценю ясность, системность и внимание к деталям.' in a),('Latest Russian JS', 'Ценю ясность, системность и внимание к деталям.' in d),('Latest English JS', 'I value clarity, a structured approach and attention to detail.' in d),('Eight cards', h.count('<article class="project-card')==8),('New Rosseti case', '/project/rosseti-events' in h),('No previous process wording', 'С началом проекта появляется Google Календарь' not in a+d)]:
-              print(label, test)
-              assert test, label
+          import urllib.request, re, time
+          base='https://sofyasamoylova.ru'
+          slugs=['academy-trainers','geospatial-awareness','in-tempo','research-bureau','rosatom-exhibition','rosseti-events','spartakiada-2024','sukhareva-centre']
+          def get(path):
+              req=urllib.request.Request(base+path,headers={'Cache-Control':'no-cache','Pragma':'no-cache','User-Agent':'Portfolio verification'})
+              with urllib.request.urlopen(req,timeout=15) as r:
+                  assert r.status==200 and r.geturl()==base+path,(r.status,r.geturl())
+                  return r.read().decode('utf-8')
+          def check():
+              home=get('/')
+              assert home.count('<article class="project-card')==8
+              assert '<title>Софья Самойлова — графический дизайнер</title>' in home
+              about=get('/about/')
+              assert '<h1>Софья Самойлова, Design Lead</h1>' in about
+              assert '<title>Обо мне | Софья Самойлова</title>' in about
+              data=get('/assets/portfolio-content-20261130.js')
+              assert 'разной ширины,.' not in data and 'разной ширины.' in data
+              assert 'different widths. NEVA' in data
+              component=get('/assets/page-DvoAo3l8-content20261130.js')
+              assert 'children:d.name+", "+d.role' in component
+              for s in slugs:
+                  h=get('/project/'+s+'/')
+                  assert re.search(r'<title>[^<]+ \| Софья Самойлова</title>',h),s
+                  if s=='rosatom-exhibition':
+                      assert 'разной ширины,.' not in h and 'разной ширины.' in h
+                  print('PASS',s,flush=True)
+              print('PASS clean root, corrected About heading and JS, all nine tab titles, Russian and English exhibition text',flush=True)
+          for attempt in range(10):
+              try:
+                  check()
+                  break
+              except Exception as e:
+                  print('Attempt',attempt+1,repr(e),flush=True)
+                  if attempt==9: raise
+                  time.sleep(8)
           PY
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Verify live browser and save screenshots
+      - name: Check actual browser headings and navigation
         run: |
           npm install --prefix "$RUNNER_TEMP/portfolio-qa" playwright
           "$RUNNER_TEMP/portfolio-qa/node_modules/.bin/playwright" install --with-deps chromium
@@ -38,23 +63,20 @@ jobs:
           (async()=>{
             const b=await chromium.launch();
             const p=await b.newPage({viewport:{width:1440,height:1000}});
-            await p.goto('https://sofyasamoylova.ru/about/?v=ed7f9dc4',{waitUntil:'networkidle'});
-            await p.waitForFunction(()=>document.querySelector('.about-page')?.innerText.includes('Ценю ясность, системность и внимание к деталям.'));
-            await p.screenshot({path:'live-about-ru.png',fullPage:true});
-            await p.locator('nav button').click();
-            await p.waitForFunction(()=>document.querySelector('.about-page')?.innerText.includes('I value clarity, a structured approach and attention to detail.'));
-            await p.screenshot({path:'live-about-en.png',fullPage:true});
-            await p.goto('https://sofyasamoylova.ru/?v=ed7f9dc4',{waitUntil:'networkidle'});
+            const base='https://sofyasamoylova.ru';
+            await p.goto(base+'/',{waitUntil:'networkidle'});
+            assert.equal(p.url(),base+'/');
             assert.equal(await p.locator('.project-card').count(),8);
-            await p.screenshot({path:'live-home.png',fullPage:true});
+            await p.locator('a[href="/about"]').first().click();
+            await p.waitForFunction(()=>document.querySelector('.about-page h1')?.innerText==='Софья Самойлова, Design Lead' && document.title==='Обо мне | Софья Самойлова');
+            await p.locator('nav button').click();
+            await p.waitForFunction(()=>document.querySelector('.about-page h1')?.innerText==='Sofya Samoylova, Design Lead');
+            await p.goto(base+'/project/rosatom-exhibition/',{waitUntil:'networkidle'});
+            await p.waitForFunction(()=>document.querySelector('main')?.innerText.includes('different widths. NEVA'));
+            await p.locator('nav button').click();
+            await p.waitForFunction(()=>document.querySelector('main')?.innerText.includes('разной ширины. Нева'));
+            assert.equal(await p.title(),'Росатом. Выставочные стенды | Софья Самойлова');
+            console.log('PASS browser: clean domain, both About headings, both exhibition descriptions, tab titles');
             await b.close();
-            console.log('PASS actual live site: latest RU and EN About, eight cards');
           })().catch(e=>{console.error(e);process.exit(1)});
           JS
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: live-portfolio-screenshots
-          path: live-*.png
-          if-no-files-found: warn
-          retention-days: 7
