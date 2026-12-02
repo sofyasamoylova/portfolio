@@ -1,4 +1,4 @@
-name: Live About grid verification
+name: Live requested text corrections verification
 on:
   push:
     branches:
@@ -8,43 +8,94 @@ permissions:
 jobs:
   verify-live:
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 5
     steps:
-      - name: Check published canonical pages and original photo
+      - name: Verify published HTML, content and titles
         run: |
           python - <<'PY'
-          import urllib.request, hashlib, time
+          import urllib.request, re, time, json
           base='https://sofyasamoylova.ru'
+          roles=['Руководитель направления визуальных коммуникаций','Главный графический дизайнер','Главный дизайнер']
           def get(path):
-              req=urllib.request.Request(base+path, headers={'Cache-Control':'no-cache','Pragma':'no-cache','User-Agent':'Portfolio verification'})
-              with urllib.request.urlopen(req,timeout=12) as r:
+              req=urllib.request.Request(base+path,headers={'Cache-Control':'no-cache','Pragma':'no-cache','User-Agent':'Portfolio verification'})
+              with urllib.request.urlopen(req,timeout=15) as r:
                   assert r.status==200 and r.geturl()==base+path,(r.status,r.geturl())
-                  return r.read()
-          def verify():
-              home=get('/').decode('utf-8')
+                  return r.read().decode('utf-8')
+          def check():
+              home=get('/')
               assert home.count('<article class="project-card')==8
-              about=get('/about/').decode('utf-8')
-              assert 'class="about-page about-grid"' in about
-              assert '<h1>Софья Самойлова, Design Lead</h1>' in about
-              assert 'repeating-linear-gradient' in about
-              assert 'src="/img/portrait.webp"' in about and '<figcaption' not in about
-              assert 'Ценю ясность, системность и внимание к деталям.' in about
-              photo=get('/img/portrait.webp')
-              assert hashlib.sha1(('blob '+str(len(photo))+'\0').encode()+photo).hexdigest()=='93ea4828b6003306cf21a2000733430a7ba6158d'
-              js=get('/assets/page-DvoAo3l8-content20261130.js').decode('utf-8')
-              assert 'about-page about-grid' in js and 'about-grid+.site-footer>div{display:none}' in js
-              router=get('/assets/index-MPk0TPJT-content20261130.js').decode('utf-8')
-              assert 'e===`/index.rsc`?`/`' in router
+              a=get('/about/?v=1')
+              assert '<h1>Софья Самойлова, Design Lead</h1>' in a
+              assert '<title>Обо мне | Софья Самойлова</title>' in a
+              assert 'class="about-page about-grid"' in a
+              for role in roles:
+                  assert '>'+role+'</span>' in a
+              data=get('/assets/portfolio-content-20261130.js')
+              profile=json.loads(next(l for l in data.splitlines() if l.startswith('export const profile='))[21:-1])
+              assert [r['role'] for r in profile['ru']['experience']][1:]==roles
+              assert [r['role'] for r in profile['en']['experience']]==['Design Lead','Visual Communications Lead','Lead Graphic Designer','Lead Designer']
+              assert 'разной ширины,.' not in data and 'different widths,.' not in data
+              print('Live HTML heading: Софья Самойлова, Design Lead',flush=True)
+              print('Live HTML title: Обо мне | Софья Самойлова',flush=True)
               for slug in ['academy-trainers','geospatial-awareness','in-tempo','research-bureau','rosatom-exhibition','rosseti-events','spartakiada-2024','sukhareva-centre']:
-                  page=get('/project/'+slug+'/').decode('utf-8')
-                  assert 'class="project-page"' in page and 'class="about-page about-grid"' not in page
-              print('PASS canonical domain, About grid, original photo bytes, RU/EN component, root router and all 8 cases',flush=True)
+                  h=get('/project/'+slug+'/')
+                  assert re.search(r'<title>[^<]+ \| Софья Самойлова</title>',h),slug
+                  if slug=='rosatom-exhibition':
+                      assert 'разной ширины. Нева' in h and 'разной ширины,.' not in h
+                      print('Live exhibition HTML: разной ширины. Нева',flush=True)
+                  print('PASS title '+slug,flush=True)
+              print('PASS published HTML and data',flush=True)
           for attempt in range(10):
               try:
-                  verify()
+                  check()
                   break
               except Exception as e:
                   print('Attempt',attempt+1,repr(e),flush=True)
                   if attempt==9: raise
                   time.sleep(8)
           PY
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check rendered live Russian and English pages
+        run: |
+          npm install --prefix "$RUNNER_TEMP/portfolio-qa" playwright
+          "$RUNNER_TEMP/portfolio-qa/node_modules/.bin/playwright" install --with-deps chromium
+          export NODE_PATH="$RUNNER_TEMP/portfolio-qa/node_modules"
+          node <<'JS'
+          const {chromium}=require('playwright');
+          const assert=require('node:assert/strict');
+          (async()=>{
+            const b=await chromium.launch();
+            const p=await b.newPage({viewport:{width:1440,height:1000}});
+            const base='https://sofyasamoylova.ru';
+            await p.goto(base+'/about/?v=1',{waitUntil:'networkidle'});
+            await p.waitForFunction(()=>document.querySelector('.about-grid h1')?.innerText==='Софья Самойлова, Design Lead');
+            assert.equal(await p.title(),'Обо мне | Софья Самойлова');
+            assert.deepEqual(await p.locator('.about-role').allTextContents(),['Design Lead','Руководитель направления визуальных коммуникаций','Главный графический дизайнер','Главный дизайнер']);
+            console.log('LIVE RU H1:',await p.locator('h1').innerText(),'TITLE:',await p.title());
+            await p.screenshot({path:'text-about-ru.png',fullPage:true});
+            await p.locator('nav button').click();
+            await p.waitForFunction(()=>document.querySelector('.about-grid h1')?.innerText==='Sofya Samoylova, Design Lead');
+            assert.deepEqual(await p.locator('.about-role').allTextContents(),['Design Lead','Visual Communications Lead','Lead Graphic Designer','Lead Designer']);
+            console.log('LIVE EN H1:',await p.locator('h1').innerText(),'TITLE:',await p.title());
+            await p.screenshot({path:'text-about-en.png',fullPage:true});
+            await p.goto(base+'/project/rosatom-exhibition/',{waitUntil:'networkidle'});
+            await p.waitForFunction(()=>document.querySelector('main')?.innerText.includes('different widths. NEVA'));
+            console.log('LIVE EN EXHIBITION: different widths. NEVA');
+            await p.locator('nav button').click();
+            await p.waitForFunction(()=>document.querySelector('main')?.innerText.includes('разной ширины. Нева'));
+            assert.equal(await p.title(),'Росатом. Выставочные стенды | Софья Самойлова');
+            console.log('LIVE RU EXHIBITION: разной ширины. Нева; TITLE:',await p.title());
+            await p.screenshot({path:'text-exhibition.png',fullPage:true});
+            await b.close();
+            console.log('PASS rendered live pages');
+          })().catch(e=>{console.error(e);process.exit(1)});
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: text-corrections-screenshots
+          path: text-*.png
+          retention-days: 7
+          if-no-files-found: warn
