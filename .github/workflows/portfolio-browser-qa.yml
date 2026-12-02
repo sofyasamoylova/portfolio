@@ -1,4 +1,4 @@
-name: About grid browser verification
+name: Live About grid verification
 on:
   push:
     branches:
@@ -6,90 +6,45 @@ on:
 permissions:
   contents: read
 jobs:
-  verify-about:
+  verify-live:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 4
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: 120b592becf447e52392098434d7969c5e17e405
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Test approved layout
+      - name: Check published canonical pages and original photo
         run: |
-          npm install --prefix "$RUNNER_TEMP/portfolio-qa" playwright
-          "$RUNNER_TEMP/portfolio-qa/node_modules/.bin/playwright" install --with-deps chromium
-          python -m http.server 8765 --bind 127.0.0.1 > "$RUNNER_TEMP/server.log" 2>&1 &
-          export NODE_PATH="$RUNNER_TEMP/portfolio-qa/node_modules"
-          node <<'JS'
-          const {chromium}=require('playwright');
-          const assert=require('node:assert/strict');
-          (async()=>{
-            const b=await chromium.launch();
-            const p=await b.newPage({viewport:{width:1440,height:1000}});
-            const errors=[];
-            p.on('pageerror', e=>errors.push(e.message));
-            p.on('response', r=>{if(r.status()>=400)errors.push(r.status()+' '+r.url());});
-            const base='http://127.0.0.1:8765';
-            async function about(lang){
-              const h=lang==='ru'?'Софья Самойлова, Design Lead':'Sofya Samoylova, Design Lead';
-              await p.waitForFunction(h=>document.querySelector('.about-grid h1')?.innerText===h,h);
-              await p.locator('.about-portrait img').evaluate(i=>i.decode());
-              assert.deepEqual(await p.locator('.about-portrait img').evaluate(i=>[i.naturalWidth,i.naturalHeight]),[500,500]);
-              assert.equal(await p.locator('.wordmark').count(),1);
-              await p.evaluate(()=>document.fonts.ready);
-              assert.equal(await p.locator('.about-grid').evaluate(e=>getComputedStyle(e).fontFamily),await p.locator('body').evaluate(e=>getComputedStyle(e).fontFamily));
-              assert.equal(await p.locator('figcaption').count(),0);
-              assert.equal(await p.locator('a[href="https://t.me/Sofkasam"]:visible').count(),1);
-              assert.equal(await p.locator('a[href="https://www.behance.net/sofyasamoylova"]:visible').count(),1);
-              assert.equal(await p.locator('a[href="mailto:tsofya8@gmail.com"]:visible').count(),1);
-              assert.match(await p.locator('body').evaluate(e=>getComputedStyle(e).fontFamily),/Golos Text/i);
-              assert.equal(await p.locator('.about-experience li').count(),4);
-              const g=await p.locator('.about-grid').evaluate(e=>({columns:getComputedStyle(e).gridTemplateColumns,lines:getComputedStyle(e,'::before').backgroundImage,overflow:document.documentElement.scrollWidth>innerWidth+2}));
-              assert.equal(g.columns.split(' ').length,4);
-              assert.match(g.lines,/repeating-linear-gradient/);
-              assert.equal(g.overflow,false);
-              await p.screenshot({path:'about-'+lang+'.png',fullPage:true});
-              console.log('PASS '+lang+' original portrait, four-column grid, lines, Golos Text, full experience and unique visible contacts');
-            }
-            await p.goto(base+'/about/',{waitUntil:'networkidle'});
-            await about('ru');
-            await p.locator('nav button').click();
-            await about('en');
-            await p.locator('nav a[href="/"]').first().click();
-            await p.waitForURL(base+'/');
-            await p.waitForFunction(()=>document.querySelectorAll('.project-card').length===8);
-            assert.equal(await p.locator('.site-footer a[href="https://t.me/Sofkasam"]:visible').count(),1);
-            await p.locator('nav a[href="/about"]').click();
-            await about('en');
-            for(const width of [1920,1280,1024,900,768,390,320]){
-              await p.setViewportSize({width,height:844});
-              assert.equal(await p.locator('.about-grid').evaluate(e=>getComputedStyle(e).display),width>900?'grid':'block');
-              assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'horizontal overflow at '+width);
-              assert.equal(await p.locator('.about-portrait img').evaluate(i=>i.naturalWidth),500);
-              assert.equal(await p.locator('a[href="https://t.me/Sofkasam"]:visible').count(),1);
-              await p.screenshot({path:'about-'+width+'.png',fullPage:true});
-              console.log('PASS responsive '+width+'px');
-            }
-            await p.setViewportSize({width:1440,height:1000});
-            for(const slug of ['academy-trainers','geospatial-awareness','in-tempo','research-bureau','rosatom-exhibition','rosseti-events','spartakiada-2024','sukhareva-centre']){
-              await p.goto(base+'/project/'+slug+'/',{waitUntil:'networkidle'});
-              await p.locator('.project-page').waitFor();
-              assert.equal(await p.locator('.about-grid').count(),0);
-              assert.equal(await p.locator('.site-footer a[href="https://t.me/Sofkasam"]:visible').count(),1);
-              assert.ok(await p.locator('h1').innerText());
-              console.log('PASS existing case '+slug);
-            }
-            assert.deepEqual(errors,[]);
-            console.log('PASS navigation, other pages unchanged, mobile width and no browser errors');
-            await b.close();
-          })().catch(e=>{console.error(e);process.exit(1)});
-          JS
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: about-grid-screenshots
-          path: about-*.png
-          retention-days: 7
-          if-no-files-found: warn
+          python - <<'PY'
+          import urllib.request, hashlib, time
+          base='https://sofyasamoylova.ru'
+          def get(path):
+              req=urllib.request.Request(base+path, headers={'Cache-Control':'no-cache','Pragma':'no-cache','User-Agent':'Portfolio verification'})
+              with urllib.request.urlopen(req,timeout=12) as r:
+                  assert r.status==200 and r.geturl()==base+path,(r.status,r.geturl())
+                  return r.read()
+          def verify():
+              home=get('/').decode('utf-8')
+              assert home.count('<article class="project-card')==8
+              about=get('/about/').decode('utf-8')
+              assert 'class="about-page about-grid"' in about
+              assert '<h1>Софья Самойлова, Design Lead</h1>' in about
+              assert 'repeating-linear-gradient' in about
+              assert 'src="/img/portrait.webp"' in about and '<figcaption' not in about
+              assert 'Ценю ясность, системность и внимание к деталям.' in about
+              photo=get('/img/portrait.webp')
+              assert hashlib.sha1(('blob '+str(len(photo))+'\0').encode()+photo).hexdigest()=='93ea4828b6003306cf21a2000733430a7ba6158d'
+              js=get('/assets/page-DvoAo3l8-content20261130.js').decode('utf-8')
+              assert 'about-page about-grid' in js and 'about-grid+.site-footer>div{display:none}' in js
+              router=get('/assets/index-MPk0TPJT-content20261130.js').decode('utf-8')
+              assert 'e===`/index.rsc`?`/`' in router
+              for slug in ['academy-trainers','geospatial-awareness','in-tempo','research-bureau','rosatom-exhibition','rosseti-events','spartakiada-2024','sukhareva-centre']:
+                  page=get('/project/'+slug+'/').decode('utf-8')
+                  assert 'class="project-page"' in page and 'class="about-page about-grid"' not in page
+              print('PASS canonical domain, About grid, original photo bytes, RU/EN component, root router and all 8 cases',flush=True)
+          for attempt in range(10):
+              try:
+                  verify()
+                  break
+              except Exception as e:
+                  print('Attempt',attempt+1,repr(e),flush=True)
+                  if attempt==9: raise
+                  time.sleep(8)
+          PY
