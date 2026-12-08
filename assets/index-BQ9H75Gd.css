@@ -3,3 +3,5 @@
 
 /* Keep the expanded navigation within the existing header grid. */
 @media (min-width:761px) and (max-width:1250px){.site-header nav{gap:12px;flex-wrap:wrap;justify-content:flex-end}.site-header .wordmark{width:min(30vw,320px)}}
+
+.site-header nav .estimate-nav{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}.site-header nav .estimate-nav svg{flex-shrink:0}.site-header nav{gap:clamp(8px,1vw,18px)}@media(max-width:1100px){.site-header nav .estimate-nav span{display:none}}
